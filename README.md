@@ -57,8 +57,11 @@ Hello, the weather is very nice today.
 - **Audio:** Web Speech API (`window.speechSynthesis`, `zh-CN`)
 
 ---
+## License
+Free for personal and non-commercial use. Modifications and commercial use require prior written permission. See the [LICENSE](./LICENSE) file for full terms.
 
 ## Credits & License
 
-- Code is open-source under the **MIT License**.
 - Dictionary support is designed for **CC-CEDICT**, which is licensed under [Creative Commons Attribution-ShareAlike 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+
+---
