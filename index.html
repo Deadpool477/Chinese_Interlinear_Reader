@@ -1,0 +1,1624 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chinese Interlinear Reader (Offline-First)</title>
+  <style>
+    /* ==========================================================================
+       Design Tokens & Base Styles (Zero External Dependencies)
+       ========================================================================== */
+    :root {
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --surface-subtle: #f8fafc;
+      --border: #e2e8f0;
+      --border-soft: #edf2f7;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --accent-border: #bfdbfe;
+      --pinyin: #0f766e;
+      --gloss: #475569;
+      --ok-bg: #ecfdf5;
+      --ok-text: #065f46;
+      --ok-border: #a7f3d0;
+      --warn-bg: #fffbeb;
+      --warn-text: #92400e;
+      --warn-border: #fde68a;
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.06);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-cjk: "PingFang SC", "Noto Sans SC", "Microsoft YaHei", "Hiragino Sans GB", "Heiti SC", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 20px 16px 64px;
+    }
+
+    /* ==========================================================================
+       Header & Status Badges
+       ========================================================================== */
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .title-group h1 {
+      margin: 0;
+      font-size: 1.45rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+
+    .title-group p {
+      margin: 2px 0 0;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    .status-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: #e2e8f0;
+      color: #334155;
+      border: 1px solid #cbd5e1;
+      white-space: nowrap;
+    }
+
+    .badge::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+      opacity: 0.75;
+    }
+
+    .badge.ok {
+      background: var(--ok-bg);
+      color: var(--ok-text);
+      border-color: var(--ok-border);
+    }
+
+    .badge.warn {
+      background: var(--warn-bg);
+      color: var(--warn-text);
+      border-color: var(--warn-border);
+    }
+
+    /* ==========================================================================
+       Input Panel & Controls
+       ========================================================================== */
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      margin-bottom: 20px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .input-label {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 124px;
+      padding: 14px;
+      font-size: 1.1rem;
+      line-height: 1.65;
+      font-family: var(--font-cjk), var(--font-sans);
+      color: var(--text);
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      resize: vertical;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+    }
+
+    textarea:focus {
+      background: var(--surface);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    button,
+    .file-label {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 16px;
+      min-height: 42px;
+      border-radius: var(--radius-sm);
+      font-size: 0.9rem;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.08s ease;
+      user-select: none;
+    }
+
+    button:active,
+    .file-label:active {
+      transform: translateY(1px);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #ffffff;
+      box-shadow: 0 1px 2px rgba(37, 99, 235, 0.25);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.65;
+      cursor: wait;
+    }
+
+    .btn-secondary,
+    .file-label {
+      background: var(--surface);
+      color: var(--text);
+      border-color: var(--border);
+    }
+
+    .btn-secondary:hover,
+    .file-label:hover {
+      background: #f1f5f9;
+      border-color: #cbd5e1;
+    }
+
+    .btn-danger {
+      background: #fff1f2;
+      color: #be123c;
+      border-color: #fecdd3;
+    }
+
+    .btn-danger:hover {
+      background: #ffe4e6;
+    }
+
+    input[type="file"] {
+      display: none;
+    }
+
+    .status-message {
+      margin-top: 12px;
+      padding: 8px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--surface-subtle);
+      border: 1px solid var(--border-soft);
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    .status-message code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      background: #e2e8f0;
+      color: #1e293b;
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 0.78rem;
+    }
+
+    /* ==========================================================================
+       Mode Switcher Toolbar
+       ========================================================================== */
+    .mode-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .mode-segmented {
+      display: inline-flex;
+      background: #e2e8f0;
+      padding: 4px;
+      border-radius: 10px;
+      gap: 4px;
+    }
+
+    .mode-btn {
+      padding: 8px 14px;
+      min-height: 36px;
+      border-radius: 7px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      background: transparent;
+      color: #475569;
+      border: none;
+    }
+
+    .mode-btn:hover {
+      color: var(--text);
+    }
+
+    .mode-btn.active {
+      background: var(--surface);
+      color: var(--accent);
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+    }
+
+    .copy-all-btn {
+      padding: 8px 14px;
+      min-height: 36px;
+      font-size: 0.84rem;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+    }
+
+    .copy-all-btn:hover {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: var(--accent-border);
+    }
+
+    .copy-all-btn.copied {
+      background: var(--ok-bg);
+      color: var(--ok-text);
+      border-color: var(--ok-border);
+    }
+
+    /* ==========================================================================
+       Mode 1: Card Mode (Interlinear Boxes)
+       ========================================================================== */
+    .output-list {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .line-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      box-shadow: var(--shadow-sm);
+      transition: box-shadow 0.2s ease;
+    }
+
+    .line-card:hover {
+      box-shadow: var(--shadow-md);
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border-soft);
+    }
+
+    .line-number {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+    }
+
+    .audio-btn {
+      padding: 5px 11px;
+      min-height: 32px;
+      font-size: 0.78rem;
+      border-radius: 999px;
+      background: var(--surface-subtle);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .audio-btn:hover {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: var(--accent-border);
+    }
+
+    .audio-btn.speaking {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+    }
+
+    .words-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: stretch;
+      gap: 12px 8px;
+      margin-bottom: 16px;
+    }
+
+    .word-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      background: var(--surface-subtle);
+      border: 1px solid var(--border-soft);
+      min-width: 52px;
+      max-width: 168px;
+      text-align: center;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .word-box.clickable {
+      cursor: pointer;
+    }
+
+    .word-box.clickable:hover {
+      background: #f0fdfa;
+      border-color: #99f6e4;
+    }
+
+    .word-box.punct {
+      background: transparent;
+      border-color: transparent;
+      min-width: auto;
+      padding: 8px 2px;
+      justify-content: flex-start;
+    }
+
+    .zh {
+      font-family: var(--font-cjk), var(--font-sans);
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: var(--text);
+      line-height: 1.25;
+      letter-spacing: 0.03em;
+    }
+
+    .py {
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: var(--pinyin);
+      margin-top: 4px;
+      line-height: 1.25;
+      display: inline-block;
+      border-bottom: 1.5px solid rgba(15, 118, 110, 0.45);
+      padding-bottom: 1px;
+    }
+
+    .en {
+      font-size: 0.77rem;
+      color: var(--gloss);
+      margin-top: 4px;
+      line-height: 1.25;
+      word-break: break-word;
+      display: inline-block;
+      border-bottom: 1.5px solid rgba(71, 85, 105, 0.4);
+      padding-bottom: 1px;
+    }
+
+    .line-translation {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 8px;
+      padding: 12px 14px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      border-left: 4px solid var(--accent);
+      border-radius: var(--radius-sm);
+      font-size: 0.96rem;
+      color: #1e293b;
+    }
+
+    .trans-source {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: #dbeafe;
+      color: #1e40af;
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+
+    .trans-text {
+      flex: 1;
+      min-width: 180px;
+    }
+
+    /* ==========================================================================
+       Mode 2: Simple 4-Line Mode (Box-Free Aligned Columns)
+       ========================================================================== */
+    .simple-container {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 8px 20px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .simple-block {
+      position: relative;
+      padding: 18px 0;
+      border-bottom: 1px solid var(--border-soft);
+    }
+
+    .simple-block:last-child {
+      border-bottom: none;
+    }
+
+    .simple-block-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .simple-content {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .simple-aligned-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      gap: 18px 22px;
+      margin-bottom: 12px;
+    }
+
+    .simple-word-col {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 4px;
+    }
+
+    .simple-word-col.clickable {
+      cursor: pointer;
+      border-radius: 4px;
+      transition: opacity 0.15s ease;
+    }
+
+    .simple-word-col.clickable:hover {
+      opacity: 0.78;
+    }
+
+    .simple-word-col.punct {
+      margin-left: -12px;
+      margin-right: 4px;
+    }
+
+    .simple-zh {
+      font-family: var(--font-cjk), var(--font-sans);
+      font-size: 1.28rem;
+      font-weight: 700;
+      color: var(--text);
+      line-height: 1.35;
+    }
+
+    .simple-py {
+      font-size: 0.94rem;
+      font-weight: 600;
+      color: var(--pinyin);
+      line-height: 1.35;
+      white-space: nowrap;
+      border-bottom: 1.5px solid rgba(15, 118, 110, 0.45);
+      padding-bottom: 1px;
+    }
+
+    .simple-gloss {
+      font-size: 0.88rem;
+      color: var(--gloss);
+      line-height: 1.35;
+      white-space: nowrap;
+      border-bottom: 1.5px solid rgba(71, 85, 105, 0.4);
+      padding-bottom: 1px;
+    }
+
+    .simple-word-col.punct .simple-py,
+    .simple-word-col.punct .simple-gloss {
+      border-bottom: none;
+      padding-bottom: 0;
+      color: var(--text-muted);
+    }
+
+    .simple-trans {
+      font-size: 0.98rem;
+      font-weight: 500;
+      color: #1e3a8a;
+      line-height: 1.5;
+      margin-top: 2px;
+    }
+
+    .simple-audio-btn {
+      flex-shrink: 0;
+      padding: 4px 10px;
+      min-height: 30px;
+      font-size: 0.75rem;
+      opacity: 0.75;
+    }
+
+    .simple-audio-btn:hover {
+      opacity: 1;
+    }
+
+    /* ==========================================================================
+       Responsive Adjustments
+       ========================================================================== */
+    @media (max-width: 600px) {
+      .container {
+        padding: 14px 12px 48px;
+      }
+
+      .panel,
+      .line-card {
+        padding: 14px;
+      }
+
+      .simple-container {
+        padding: 6px 14px;
+      }
+
+      .zh {
+        font-size: 1.25rem;
+      }
+
+      .controls > * {
+        flex: 1 1 auto;
+      }
+
+      .mode-toolbar {
+        flex-direction: column;
+        align-items: stretch;
+      }
+
+      .mode-segmented {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Header with Title & Offline Capability Badges -->
+    <header>
+      <div class="title-group">
+        <h1>Chinese Interlinear Reader</h1>
+        <p>Line-by-line segmentation, Pinyin, word glosses, and full-sentence translation</p>
+      </div>
+      <div class="status-bar">
+        <span id="dictStatus" class="badge">Dictionary: Starter</span>
+        <span id="transStatus" class="badge">Translator: Checking...</span>
+      </div>
+    </header>
+
+    <!-- Input Panel -->
+    <section class="panel" aria-label="Chinese Text Input">
+      <label class="input-label" for="inputText">Chinese Text (one sentence or clause per line)</label>
+      <textarea id="inputText" placeholder="Paste Chinese text here...">你好，今天天气很好。
+我想学习中文，但是汉字有点难。
+这个工具可以离线使用吗？</textarea>
+
+      <div class="controls">
+        <button id="analyzeBtn" class="btn-primary" type="button">
+          Analyze &amp; Translate
+        </button>
+
+        <label class="file-label" title="Import cedict_ts.u8 for 125,000+ offline dictionary entries">
+          Load CC-CEDICT (.u8 / .txt)
+          <input type="file" id="dictFile" accept=".u8,.txt" />
+        </label>
+
+        <button id="clearDictBtn" class="btn-danger" type="button" style="display: none;">
+          Clear Saved Dict
+        </button>
+      </div>
+
+      <div id="statusMsg" class="status-message" role="status" aria-live="polite">
+        Tip: Load <code>cedict_ts.u8</code> once to cache 125,000+ words offline in your browser. Click any word box to hear its pronunciation.
+      </div>
+    </section>
+
+    <!-- Mode Switcher Toolbar -->
+    <div id="modeToolbar" class="mode-toolbar" style="display: none;">
+      <div class="mode-segmented" role="tablist" aria-label="Display Mode">
+        <button id="cardModeBtn" class="mode-btn active" type="button" role="tab" aria-selected="true">
+          Card Mode
+        </button>
+        <button id="simpleModeBtn" class="mode-btn" type="button" role="tab" aria-selected="false">
+          Simple 4-Line Mode
+        </button>
+      </div>
+
+      <button id="copyAllBtn" class="copy-all-btn" type="button" style="display: none;">
+        Copy All (Aligned Text)
+      </button>
+    </div>
+
+    <!-- Interlinear Output Container -->
+    <main id="output" class="output-list" aria-label="Interlinear Analysis Results"></main>
+  </div>
+
+  <script>
+    /**
+     * ==========================================================================
+     * 1. Built-in Starter Dictionary (~120 common words & all sample words)
+     * ==========================================================================
+     */
+    const STARTER_DICT = {
+      // Sample text words
+      "你好": { p: "nǐ hǎo", e: "hello" },
+      "今天": { p: "jīn tiān", e: "today" },
+      "天气": { p: "tiān qì", e: "weather" },
+      "很": { p: "hěn", e: "very" },
+      "好": { p: "hǎo", e: "good" },
+      "我": { p: "wǒ", e: "I; me" },
+      "想": { p: "xiǎng", e: "want; think" },
+      "学习": { p: "xué xí", e: "to study; learn" },
+      "中文": { p: "zhōng wén", e: "Chinese language" },
+      "但是": { p: "dàn shì", e: "but; however" },
+      "汉字": { p: "hàn zì", e: "Chinese character" },
+      "有点": { p: "yǒu diǎn", e: "a bit; somewhat" },
+      "难": { p: "nán", e: "difficult" },
+      "这个": { p: "zhè ge", e: "this" },
+      "工具": { p: "gōng jù", e: "tool" },
+      "可以": { p: "kě yǐ", e: "can; may" },
+      "离线": { p: "lí xiàn", e: "offline" },
+      "使用": { p: "shǐ yòng", e: "to use" },
+      "吗": { p: "ma", e: "(question)" },
+
+      // Pronouns & People
+      "你": { p: "nǐ", e: "you" },
+      "他": { p: "tā", e: "he; him" },
+      "她": { p: "tā", e: "she; her" },
+      "它": { p: "tā", e: "it" },
+      "我们": { p: "wǒ men", e: "we; us" },
+      "你们": { p: "nǐ men", e: "you (pl.)" },
+      "他们": { p: "tā men", e: "they; them" },
+      "大家": { p: "dà jiā", e: "everyone" },
+      "人": { p: "rén", e: "person; people" },
+      "朋友": { p: "péng you", e: "friend" },
+      "老师": { p: "lǎo shī", e: "teacher" },
+      "学生": { p: "xué shēng", e: "student" },
+      "爸爸": { p: "bà ba", e: "dad" },
+      "妈妈": { p: "mā ma", e: "mom" },
+      "孩子": { p: "hái zi", e: "child" },
+
+      // Particles, Conjunctions & Grammar
+      "的": { p: "de", e: "of" },
+      "了": { p: "le", e: "(completed)" },
+      "是": { p: "shì", e: "be" },
+      "不": { p: "bù", e: "not" },
+      "没": { p: "méi", e: "not have" },
+      "没有": { p: "méi yǒu", e: "not have" },
+      "在": { p: "zài", e: "at; in" },
+      "有": { p: "yǒu", e: "have" },
+      "和": { p: "hé", e: "and" },
+      "也": { p: "yě", e: "also" },
+      "都": { p: "dōu", e: "all; both" },
+      "就": { p: "jiù", e: "then; just" },
+      "还": { p: "hái", e: "still; also" },
+      "呢": { p: "ne", e: "(modal)" },
+      "吧": { p: "ba", e: "(suggestion)" },
+      "啊": { p: "a", e: "(exclamation)" },
+      "因为": { p: "yīn wèi", e: "because" },
+      "所以": { p: "suǒ yǐ", e: "so; therefore" },
+      "如果": { p: "rú guǒ", e: "if" },
+      "虽然": { p: "suī rán", e: "although" },
+      "或者": { p: "huò zhě", e: "or" },
+      "而且": { p: "ér qiě", e: "moreover" },
+
+      // Demonstratives & Question Words
+      "这": { p: "zhè", e: "this" },
+      "那": { p: "nà", e: "that" },
+      "那个": { p: "nà ge", e: "that" },
+      "这里": { p: "zhè lǐ", e: "here" },
+      "那里": { p: "nà lǐ", e: "there" },
+      "什么": { p: "shén me", e: "what" },
+      "怎么": { p: "zěn me", e: "how" },
+      "为什么": { p: "wèi shén me", e: "why" },
+      "哪里": { p: "nǎ lǐ", e: "where" },
+      "谁": { p: "shéi", e: "who" },
+      "多少": { p: "duō shao", e: "how many" },
+      "几": { p: "jǐ", e: "how many; several" },
+
+      // Common Verbs
+      "去": { p: "qù", e: "go" },
+      "来": { p: "lái", e: "come" },
+      "看": { p: "kàn", e: "look; read" },
+      "听": { p: "tīng", e: "listen" },
+      "说": { p: "shuō", e: "speak; say" },
+      "读": { p: "dú", e: "read" },
+      "写": { p: "xiě", e: "write" },
+      "做": { p: "zuò", e: "do; make" },
+      "吃": { p: "chī", e: "eat" },
+      "喝": { p: "hē", e: "drink" },
+      "买": { p: "mǎi", e: "buy" },
+      "卖": { p: "mài", e: "sell" },
+      "给": { p: "gěi", e: "give" },
+      "问": { p: "wèn", e: "ask" },
+      "知道": { p: "zhī dào", e: "know" },
+      "认识": { p: "rèn shi", e: "know; recognize" },
+      "喜欢": { p: "xǐ huan", e: "like" },
+      "爱": { p: "ài", e: "love" },
+      "要": { p: "yào", e: "want; will" },
+      "会": { p: "huì", e: "can; know how" },
+      "能": { p: "néng", e: "can; able" },
+      "工作": { p: "gōng zuò", e: "work" },
+      "帮助": { p: "bāng zhù", e: "help" },
+      "谢谢": { p: "xiè xie", e: "thank you" },
+      "对不起": { p: "duì bu qǐ", e: "sorry" },
+      "再见": { p: "zài jiàn", e: "goodbye" },
+
+      // Time, Numbers & Common Nouns/Adjectives
+      "明天": { p: "míng tiān", e: "tomorrow" },
+      "昨天": { p: "zuó tiān", e: "yesterday" },
+      "现在": { p: "xiàn zài", e: "now" },
+      "时候": { p: "shí hou", e: "time; moment" },
+      "时间": { p: "shí jiān", e: "time" },
+      "中国": { p: "zhōng guó", e: "China" },
+      "英语": { p: "yīng yǔ", e: "English" },
+      "汉语": { p: "hàn yǔ", e: "Chinese" },
+      "书": { p: "shū", e: "book" },
+      "水": { p: "shuǐ", e: "water" },
+      "茶": { p: "chá", e: "tea" },
+      "饭": { p: "fàn", e: "meal; rice" },
+      "家": { p: "jiā", e: "home; family" },
+      "学校": { p: "xué xiào", e: "school" },
+      "大": { p: "dà", e: "big" },
+      "小": { p: "xiǎo", e: "small" },
+      "多": { p: "duō", e: "many; much" },
+      "少": { p: "shǎo", e: "few; little" },
+      "新": { p: "xīn", e: "new" },
+      "老": { p: "lǎo", e: "old" },
+      "高": { p: "gāo", e: "tall; high" },
+      "快": { p: "kuài", e: "fast" },
+      "慢": { p: "màn", e: "slow" },
+      "快乐": { p: "kuài lè", e: "happy" },
+      "高兴": { p: "gāo xìng", e: "glad; happy" },
+      "一": { p: "yī", e: "one" },
+      "二": { p: "èr", e: "two" },
+      "三": { p: "sān", e: "three" },
+      "个": { p: "gè", e: "(measure word)" }
+    };
+
+    // Application State
+    let dictMap = new Map(Object.entries(STARTER_DICT));
+    let isCustomDictLoaded = false;
+    let maxWordLen = 4;
+    let offlineTranslator = null;
+    let activeSpeakBtn = null;
+
+    // Cached analysis results for instant mode switching
+    let cachedResults = [];
+    let currentMode = "card"; // "card" | "simple"
+
+    // DOM Elements
+    const dictStatusEl = document.getElementById("dictStatus");
+    const transStatusEl = document.getElementById("transStatus");
+    const statusMsgEl = document.getElementById("statusMsg");
+    const clearDictBtn = document.getElementById("clearDictBtn");
+    const analyzeBtn = document.getElementById("analyzeBtn");
+    const inputTextEl = document.getElementById("inputText");
+    const outputEl = document.getElementById("output");
+    const modeToolbarEl = document.getElementById("modeToolbar");
+    const cardModeBtn = document.getElementById("cardModeBtn");
+    const simpleModeBtn = document.getElementById("simpleModeBtn");
+    const copyAllBtn = document.getElementById("copyAllBtn");
+
+    /**
+     * ==========================================================================
+     * 2. Pinyin Tone Number -> Tone Mark Converter
+     * ==========================================================================
+     */
+    const TONE_MARKS = {
+      a: ["ā", "á", "ǎ", "à", "a"],
+      e: ["ē", "é", "ě", "è", "e"],
+      i: ["ī", "í", "ǐ", "ì", "i"],
+      o: ["ō", "ó", "ǒ", "ò", "o"],
+      u: ["ū", "ú", "ǔ", "ù", "u"],
+      ü: ["ǖ", "ǘ", "ǚ", "ǜ", "ü"]
+    };
+
+    function convertSyllable(syl) {
+      const match = syl.match(/^([a-zA-ZüÜ:]+)([1-5])$/);
+      if (!match) return syl;
+      const base = match[1].replace(/u:/gi, "ü").replace(/v/gi, "ü");
+      const tone = parseInt(match[2], 10) - 1;
+      const lower = base.toLowerCase();
+
+      const replaceAt = (str, idx, ch) => {
+        const isUpper = str[idx] !== str[idx].toLowerCase();
+        const marked = TONE_MARKS[ch][tone];
+        return str.slice(0, idx) + (isUpper ? marked.toUpperCase() : marked) + str.slice(idx + 1);
+      };
+
+      if (lower.includes("a")) return replaceAt(base, lower.indexOf("a"), "a");
+      if (lower.includes("e")) return replaceAt(base, lower.indexOf("e"), "e");
+      if (lower.includes("ou")) return replaceAt(base, lower.indexOf("o"), "o");
+      for (let i = lower.length - 1; i >= 0; i--) {
+        if (TONE_MARKS[lower[i]]) return replaceAt(base, i, lower[i]);
+      }
+      return base;
+    }
+
+    function numberedPinyinToMarks(str) {
+      return str.split(/\s+/).map(convertSyllable).join(" ");
+    }
+
+    /**
+     * ==========================================================================
+     * 3. IndexedDB Persistence for Offline CC-CEDICT Storage
+     * ==========================================================================
+     */
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        if (typeof indexedDB === "undefined") {
+          reject(new Error("IndexedDB not supported"));
+          return;
+        }
+        const req = indexedDB.open("ChineseInterlinearReaderDB", 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains("dict")) {
+            db.createObjectStore("dict");
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function saveRawDict(text) {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction("dict", "readwrite");
+        tx.objectStore("dict").put(text, "cedict_raw");
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    async function loadRawDict() {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction("dict", "readonly");
+        const req = tx.objectStore("dict").get("cedict_raw");
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function deleteSavedDict() {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction("dict", "readwrite");
+        tx.objectStore("dict").delete("cedict_raw");
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    /**
+     * ==========================================================================
+     * 4. CC-CEDICT Parser & Starter Dictionary Reset
+     * ==========================================================================
+     */
+    function resetToStarterDict() {
+      dictMap = new Map(Object.entries(STARTER_DICT));
+      isCustomDictLoaded = false;
+      maxWordLen = 4;
+      dictStatusEl.textContent = `Dictionary: Starter (${dictMap.size} words)`;
+      dictStatusEl.classList.remove("ok", "warn");
+      clearDictBtn.style.display = "none";
+    }
+
+    function parseCedict(rawText) {
+      const map = new Map();
+      let maxLen = 1;
+      const lines = rawText.split(/\r?\n/);
+      const entryRegex = /^(\S+)\s+(\S+)\s+\[([^\]]+)\]\s+\/(.+)\/$/;
+
+      for (const line of lines) {
+        if (!line || line.startsWith("#")) continue;
+        const m = line.match(entryRegex);
+        if (!m) continue;
+
+        const [, trad, simp, rawPy, rawDefs] = m;
+        const defs = rawDefs
+          .split("/")
+          .map((d) => d.trim())
+          .filter((d) => d && !d.startsWith("CL:") && !d.startsWith("variant of"));
+
+        const primaryDef = (defs[0] || rawDefs.split("/")[0] || "—").slice(0, 48);
+        const entry = { p: numberedPinyinToMarks(rawPy), e: primaryDef };
+        const isSurnameOnly = /^surname\s+/i.test(rawDefs);
+
+        if (!map.has(simp) || !isSurnameOnly) {
+          map.set(simp, entry);
+        }
+        if (trad !== simp && (!map.has(trad) || !isSurnameOnly)) {
+          map.set(trad, entry);
+        }
+        if (simp.length > maxLen && simp.length <= 8) {
+          maxLen = simp.length;
+        }
+      }
+
+      dictMap = map;
+      isCustomDictLoaded = true;
+      maxWordLen = maxLen;
+      dictStatusEl.textContent = `Dictionary: CC-CEDICT (${map.size.toLocaleString()} words, Offline)`;
+      dictStatusEl.classList.remove("warn");
+      dictStatusEl.classList.add("ok");
+      clearDictBtn.style.display = "inline-flex";
+    }
+
+    /**
+     * ==========================================================================
+     * 5. Chinese Word Segmentation (Longest-Match + Intl.Segmenter)
+     * ==========================================================================
+     */
+    const nativeSegmenter =
+      typeof Intl !== "undefined" && typeof Intl.Segmenter === "function"
+        ? new Intl.Segmenter("zh", { granularity: "word" })
+        : null;
+
+    function isChineseChar(ch) {
+      return /[\u4e00-\u9fff\u3400-\u4dbf]/.test(ch);
+    }
+
+    function segmentLine(line) {
+      if (isCustomDictLoaded || dictMap.size > 1000) {
+        const tokens = [];
+        let i = 0;
+        while (i < line.length) {
+          if (!isChineseChar(line[i])) {
+            tokens.push(line[i]);
+            i++;
+            continue;
+          }
+          let matched = null;
+          const limit = Math.min(maxWordLen, line.length - i);
+          for (let len = limit; len >= 1; len--) {
+            const candidate = line.slice(i, i + len);
+            if (dictMap.has(candidate)) {
+              matched = candidate;
+              break;
+            }
+          }
+          if (matched) {
+            tokens.push(matched);
+            i += matched.length;
+          } else {
+            tokens.push(line[i]);
+            i++;
+          }
+        }
+        return tokens;
+      }
+
+      if (nativeSegmenter) {
+        return Array.from(nativeSegmenter.segment(line)).map((s) => s.segment);
+      }
+      return Array.from(line);
+    }
+
+    /**
+     * ==========================================================================
+     * 6. Hybrid Translation (Offline Browser Translator API + Google Fallback)
+     * ==========================================================================
+     */
+    async function checkTranslatorStatus() {
+      if ("Translator" in self && typeof self.Translator.availability === "function") {
+        try {
+          const status = await self.Translator.availability({
+            sourceLanguage: "zh",
+            targetLanguage: "en"
+          });
+          if (status === "available") {
+            transStatusEl.textContent = "Translator: Offline Browser AI Ready";
+            transStatusEl.classList.remove("warn");
+            transStatusEl.classList.add("ok");
+            return;
+          }
+          if (status === "downloadable" || status === "downloading") {
+            transStatusEl.textContent = "Translator: Built-in AI (downloads on click)";
+            transStatusEl.classList.remove("warn");
+            transStatusEl.classList.add("ok");
+            return;
+          }
+        } catch (err) {
+          // Fall through to online fallback status
+        }
+      }
+      transStatusEl.textContent = "Translator: Online Google Translate";
+      transStatusEl.classList.remove("ok");
+      transStatusEl.classList.add("warn");
+    }
+
+    async function ensureOfflineTranslator() {
+      if (offlineTranslator) return offlineTranslator;
+      if (!("Translator" in self) || typeof self.Translator.create !== "function") {
+        return null;
+      }
+
+      try {
+        const opts = { sourceLanguage: "zh", targetLanguage: "en" };
+        const availability = await self.Translator.availability(opts);
+        if (availability === "unavailable") return null;
+
+        offlineTranslator = await self.Translator.create({
+          ...opts,
+          monitor(m) {
+            m.addEventListener("downloadprogress", (e) => {
+              const pct = Math.round((e.loaded || 0) * 100);
+              statusMsgEl.textContent = `Downloading offline zh → en translation pack: ${pct}%...`;
+            });
+          }
+        });
+
+        transStatusEl.textContent = "Translator: Offline Browser AI Ready";
+        transStatusEl.classList.remove("warn");
+        transStatusEl.classList.add("ok");
+        statusMsgEl.textContent = "Offline zh → en translation model is ready.";
+        return offlineTranslator;
+      } catch (err) {
+        return null;
+      }
+    }
+
+    async function translateLine(line) {
+      if (offlineTranslator) {
+        try {
+          const text = await offlineTranslator.translate(line);
+          return { text, source: "Offline AI" };
+        } catch (err) {
+          // Fall through to Google Translate
+        }
+      }
+
+      try {
+        const url =
+          "https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-CN&tl=en&dt=t&q=" +
+          encodeURIComponent(line);
+        const res = await fetch(url);
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        const translated = Array.isArray(data[0])
+          ? data[0].map((part) => part[0]).join("")
+          : "";
+        return { text: translated || "(No translation returned)", source: "Google Translate" };
+      } catch (err) {
+        return {
+          text: "(Offline & no built-in browser translator available)",
+          source: "Unavailable"
+        };
+      }
+    }
+
+    /**
+     * ==========================================================================
+     * 7. Offline Speech Synthesis (Mandarin Chinese Pronunciation)
+     * ==========================================================================
+     */
+    function speakChinese(text, btn = null) {
+      if (!("speechSynthesis" in window)) {
+        statusMsgEl.textContent = "Speech synthesis is not supported in this browser.";
+        return;
+      }
+
+      try {
+        window.speechSynthesis.cancel();
+        if (activeSpeakBtn) {
+          activeSpeakBtn.classList.remove("speaking");
+          activeSpeakBtn = null;
+        }
+
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = "zh-CN";
+        utterance.rate = 0.92;
+
+        if (btn) {
+          activeSpeakBtn = btn;
+          btn.classList.add("speaking");
+          utterance.onend = () => {
+            btn.classList.remove("speaking");
+            if (activeSpeakBtn === btn) activeSpeakBtn = null;
+          };
+          utterance.onerror = () => {
+            btn.classList.remove("speaking");
+            if (activeSpeakBtn === btn) activeSpeakBtn = null;
+          };
+        }
+
+        window.speechSynthesis.speak(utterance);
+      } catch (err) {
+        statusMsgEl.textContent = "Unable to play audio pronunciation.";
+      }
+    }
+
+    /**
+     * ==========================================================================
+     * 8. Simple 4-Line Formatting & Display-Width Alignment Helpers
+     * ==========================================================================
+     */
+    const PUNCT_MAP = {
+      "，": ",",
+      "。": ".",
+      "！": "!",
+      "？": "?",
+      "、": ",",
+      "；": ";",
+      "：": ":",
+      "（": "(",
+      "）": ")",
+      "“": "\"",
+      "”": "\"",
+      "‘": "'",
+      "’": "'",
+      "《": "\"",
+      "》": "\"",
+      "——": "—",
+      "……": "..."
+    };
+
+    function mapPunctuation(str) {
+      return PUNCT_MAP[str] !== undefined ? PUNCT_MAP[str] : str;
+    }
+
+    function getConciseGloss(tok) {
+      if (!tok.isZh) return mapPunctuation(tok.text);
+      if (!tok.en || tok.en === "—") return "?";
+      return tok.en.split(";")[0].trim();
+    }
+
+    /**
+     * Calculates monospace display width of a string (CJK/fullwidth = 2, others = 1)
+     */
+    function getDisplayWidth(str) {
+      let width = 0;
+      for (const ch of str) {
+        const code = ch.codePointAt(0);
+        const isWide =
+          (code >= 0x1100 && code <= 0x115f) ||
+          (code >= 0x2e80 && code <= 0xa4cf) ||
+          (code >= 0xac00 && code <= 0xd7a3) ||
+          (code >= 0xf900 && code <= 0xfaff) ||
+          (code >= 0xfe10 && code <= 0xfe6f) ||
+          (code >= 0xff00 && code <= 0xff60) ||
+          (code >= 0xffe0 && code <= 0xffe6) ||
+          (code >= 0x20000 && code <= 0x2fffd);
+        width += isWide ? 2 : 1;
+      }
+      return width;
+    }
+
+    function padToDisplayWidth(str, targetWidth) {
+      const diff = targetWidth - getDisplayWidth(str);
+      return diff > 0 ? str + " ".repeat(diff) : str;
+    }
+
+    function buildAlignedPlainText(item) {
+      const colGap = 3;
+      let line1 = "";
+      let line2 = "";
+      let line3 = "";
+
+      item.tokens.forEach((tok, idx) => {
+        const zhText = tok.text;
+        const pyText = tok.isZh ? tok.py : mapPunctuation(tok.text);
+        const enText = getConciseGloss(tok);
+
+        const maxW = Math.max(
+          getDisplayWidth(zhText),
+          getDisplayWidth(pyText),
+          getDisplayWidth(enText)
+        );
+        const isLast = idx === item.tokens.length - 1;
+        const targetW = isLast ? maxW : maxW + colGap;
+
+        line1 += isLast ? zhText : padToDisplayWidth(zhText, targetW);
+        line2 += isLast ? pyText : padToDisplayWidth(pyText, targetW);
+        line3 += isLast ? enText : padToDisplayWidth(enText, targetW);
+      });
+
+      const line4 = item.translation ? item.translation.text : "Translating...";
+      return `${line1.trimEnd()}\n${line2.trimEnd()}\n${line3.trimEnd()}\n${line4}`;
+    }
+
+    /**
+     * ==========================================================================
+     * 9. Rendering Functions (Card Mode & Simple 4-Line Mode)
+     * ==========================================================================
+     */
+    function renderCurrentMode() {
+      outputEl.innerHTML = "";
+      if (cachedResults.length === 0) {
+        modeToolbarEl.style.display = "none";
+        return;
+      }
+
+      modeToolbarEl.style.display = "flex";
+      copyAllBtn.style.display = currentMode === "simple" ? "inline-flex" : "none";
+
+      if (currentMode === "card") {
+        renderCardMode();
+      } else {
+        renderSimpleMode();
+      }
+    }
+
+    function renderCardMode() {
+      cachedResults.forEach((item, idx) => {
+        const card = document.createElement("article");
+        card.className = "line-card";
+
+        // Header
+        const cardHeader = document.createElement("div");
+        cardHeader.className = "card-header";
+
+        const lineLabel = document.createElement("span");
+        lineLabel.className = "line-number";
+        lineLabel.textContent = `Line ${idx + 1}`;
+
+        const audioBtn = document.createElement("button");
+        audioBtn.type = "button";
+        audioBtn.className = "audio-btn";
+        audioBtn.title = "Listen to this line (offline speech synthesis)";
+        audioBtn.innerHTML = "&#9654; Listen";
+        audioBtn.addEventListener("click", () => speakChinese(item.line, audioBtn));
+
+        cardHeader.appendChild(lineLabel);
+        cardHeader.appendChild(audioBtn);
+        card.appendChild(cardHeader);
+
+        // Interlinear Word Boxes
+        const wordsRow = document.createElement("div");
+        wordsRow.className = "words-row";
+
+        for (const tok of item.tokens) {
+          const wordBox = document.createElement("div");
+          wordBox.className = tok.isZh ? "word-box clickable" : "word-box punct";
+
+          const zhEl = document.createElement("div");
+          zhEl.className = "zh";
+          zhEl.textContent = tok.text;
+          wordBox.appendChild(zhEl);
+
+          if (tok.isZh) {
+            const pyEl = document.createElement("div");
+            pyEl.className = "py";
+            pyEl.textContent = tok.py;
+
+            const enEl = document.createElement("div");
+            enEl.className = "en";
+            enEl.textContent = tok.en;
+
+            wordBox.appendChild(pyEl);
+            wordBox.appendChild(enEl);
+            wordBox.title = "Click to pronounce";
+            wordBox.addEventListener("click", () => speakChinese(tok.text));
+          }
+
+          wordsRow.appendChild(wordBox);
+        }
+
+        card.appendChild(wordsRow);
+
+        // Full-Line Translation Bar
+        const transBar = document.createElement("div");
+        transBar.className = "line-translation";
+        transBar.setAttribute("lang", "en");
+
+        if (item.translation) {
+          const sourceBadge = document.createElement("span");
+          sourceBadge.className = "trans-source";
+          sourceBadge.textContent = item.translation.source;
+
+          const textSpan = document.createElement("span");
+          textSpan.className = "trans-text";
+          textSpan.textContent = item.translation.text;
+
+          transBar.appendChild(sourceBadge);
+          transBar.appendChild(textSpan);
+        } else {
+          transBar.textContent = "Translating...";
+        }
+
+        card.appendChild(transBar);
+        outputEl.appendChild(card);
+      });
+    }
+
+    function renderSimpleMode() {
+      const container = document.createElement("div");
+      container.className = "simple-container";
+
+      cachedResults.forEach((item) => {
+        const block = document.createElement("article");
+        block.className = "simple-block";
+
+        const topRow = document.createElement("div");
+        topRow.className = "simple-block-top";
+
+        const contentCol = document.createElement("div");
+        contentCol.className = "simple-content";
+
+        // Top 3 aligned lines: borderless vertical columns per word
+        const alignedRow = document.createElement("div");
+        alignedRow.className = "simple-aligned-row";
+
+        for (const tok of item.tokens) {
+          const col = document.createElement("div");
+          col.className = tok.isZh ? "simple-word-col clickable" : "simple-word-col punct";
+
+          const zhEl = document.createElement("span");
+          zhEl.className = "simple-zh";
+          zhEl.textContent = tok.text;
+
+          const pyEl = document.createElement("span");
+          pyEl.className = "simple-py";
+          pyEl.textContent = tok.isZh ? tok.py : mapPunctuation(tok.text);
+
+          const glossEl = document.createElement("span");
+          glossEl.className = "simple-gloss";
+          glossEl.textContent = getConciseGloss(tok);
+
+          col.appendChild(zhEl);
+          col.appendChild(pyEl);
+          col.appendChild(glossEl);
+
+          if (tok.isZh) {
+            col.title = "Click to pronounce";
+            col.addEventListener("click", () => speakChinese(tok.text));
+          }
+
+          alignedRow.appendChild(col);
+        }
+
+        // Line 4: Full-sentence English translation
+        const transEl = document.createElement("div");
+        transEl.className = "simple-trans";
+        transEl.setAttribute("lang", "en");
+        transEl.textContent = item.translation ? item.translation.text : "Translating...";
+
+        contentCol.appendChild(alignedRow);
+        contentCol.appendChild(transEl);
+
+        const audioBtn = document.createElement("button");
+        audioBtn.type = "button";
+        audioBtn.className = "audio-btn simple-audio-btn";
+        audioBtn.title = "Listen to this line";
+        audioBtn.innerHTML = "&#9654; Listen";
+        audioBtn.addEventListener("click", () => speakChinese(item.line, audioBtn));
+
+        topRow.appendChild(contentCol);
+        topRow.appendChild(audioBtn);
+        block.appendChild(topRow);
+        container.appendChild(block);
+      });
+
+      outputEl.appendChild(container);
+    }
+
+    function setDisplayMode(mode) {
+      if (currentMode === mode) return;
+      currentMode = mode;
+
+      const isCard = mode === "card";
+      cardModeBtn.classList.toggle("active", isCard);
+      cardModeBtn.setAttribute("aria-selected", String(isCard));
+      simpleModeBtn.classList.toggle("active", !isCard);
+      simpleModeBtn.setAttribute("aria-selected", String(!isCard));
+
+      // Instant re-render from cachedResults (no re-translation!)
+      renderCurrentMode();
+    }
+
+    /**
+     * ==========================================================================
+     * 10. Copy All (Simple 4-Line Text) using iframe-safe execCommand
+     * ==========================================================================
+     */
+    function copySimpleTextToClipboard() {
+      if (cachedResults.length === 0) return;
+
+      const plainText = cachedResults
+        .map((item) => buildAlignedPlainText(item))
+        .join("\n\n");
+
+      const tempArea = document.createElement("textarea");
+      tempArea.value = plainText;
+      tempArea.style.position = "fixed";
+      tempArea.style.left = "-9999px";
+      tempArea.style.top = "0";
+      document.body.appendChild(tempArea);
+      tempArea.focus();
+      tempArea.select();
+
+      try {
+        document.execCommand("copy");
+        copyAllBtn.textContent = "Copied!";
+        copyAllBtn.classList.add("copied");
+        setTimeout(() => {
+          copyAllBtn.textContent = "Copy All (Aligned Text)";
+          copyAllBtn.classList.remove("copied");
+        }, 1800);
+      } catch (err) {
+        statusMsgEl.textContent = "Could not copy text automatically. Please select and copy manually.";
+      } finally {
+        document.body.removeChild(tempArea);
+      }
+    }
+
+    /**
+     * ==========================================================================
+     * 11. Main Analysis & Translation Pipeline
+     * ==========================================================================
+     */
+    async function analyzeAndTranslate() {
+      const rawText = inputTextEl.value.trim();
+      if (!rawText) {
+        statusMsgEl.textContent = "Please enter some Chinese text to analyze.";
+        return;
+      }
+
+      analyzeBtn.disabled = true;
+      analyzeBtn.textContent = "Analyzing...";
+
+      // Initialize offline translator inside user gesture
+      await ensureOfflineTranslator();
+
+      const lines = rawText
+        .split(/\r?\n/)
+        .map(l => l.trim())
+        .filter(Boolean);
+
+      // Step 1: Segment & look up all lines immediately so UI renders fast
+      cachedResults = lines.map((line) => {
+        const rawTokens = segmentLine(line).filter(t => t.trim().length > 0);
+        const tokens = rawTokens.map((tok) => {
+          const isZh = isChineseChar(tok[0]);
+          if (!isZh) {
+            return { text: tok, isZh: false, py: "", en: "" };
+          }
+          const entry = dictMap.get(tok);
+          return {
+            text: tok,
+            isZh: true,
+            py: entry ? entry.p : "?",
+            en: entry ? entry.e : "—"
+          };
+        });
+
+        return { line, tokens, translation: null };
+      });
+
+      renderCurrentMode();
+
+      // Step 2: Translate each line and update cachedResults + UI
+      for (let i = 0; i < cachedResults.length; i++) {
+        const result = await translateLine(cachedResults[i].line);
+        cachedResults[i].translation = result;
+        renderCurrentMode();
+      }
+
+      analyzeBtn.disabled = false;
+      analyzeBtn.textContent = "Analyze & Translate";
+    }
+
+    /**
+     * ==========================================================================
+     * 12. Event Listeners & Initialization
+     * ==========================================================================
+     */
+    analyzeBtn.addEventListener("click", analyzeAndTranslate);
+    cardModeBtn.addEventListener("click", () => setDisplayMode("card"));
+    simpleModeBtn.addEventListener("click", () => setDisplayMode("simple"));
+    copyAllBtn.addEventListener("click", copySimpleTextToClipboard);
+
+    document.getElementById("dictFile").addEventListener("change", async (event) => {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      statusMsgEl.textContent = "Parsing CC-CEDICT and saving to offline browser storage...";
+      try {
+        const text = await file.text();
+        parseCedict(text);
+        await saveRawDict(text);
+        statusMsgEl.textContent = `Loaded and cached ${dictMap.size.toLocaleString()} CC-CEDICT entries for offline use.`;
+      } catch (err) {
+        statusMsgEl.textContent = "Loaded dictionary into memory, but could not persist to IndexedDB.";
+      }
+      event.target.value = "";
+    });
+
+    clearDictBtn.addEventListener("click", async () => {
+      try {
+        await deleteSavedDict();
+      } catch (err) {
+        // Ignore storage errors on clear
+      }
+      resetToStarterDict();
+      statusMsgEl.textContent = "Saved CC-CEDICT cleared. Reverted to built-in starter dictionary.";
+    });
+
+    (async function init() {
+      resetToStarterDict();
+      await checkTranslatorStatus();
+
+      try {
+        const cachedDict = await loadRawDict();
+        if (cachedDict) {
+          parseCedict(cachedDict);
+          statusMsgEl.textContent = `Restored ${dictMap.size.toLocaleString()} offline CC-CEDICT entries from browser storage.`;
+        }
+      } catch (err) {
+        // IndexedDB may be unavailable in restricted contexts
+      }
+    })();
+  </script>
+</body>
+</html>
